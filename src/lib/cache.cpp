@@ -130,7 +130,7 @@ fl cache::eval_deriv(model& m, fl v) const { // needs m.coords, sets m.minus_for
 	fl e = 0;
 	sz nat = num_atom_types(atom_type::XS);
 
-	VINA_FOR(i, m.num_movable_atoms()) {
+	VINA_FOR(i, m.num_movable_atoms()) { //iterate over ligand atoms
 		const atom& a = m.atoms[i];
 		sz t = a.get(atom_type::XS);
 
@@ -158,8 +158,8 @@ fl cache::eval_deriv(model& m, fl v) const { // needs m.coords, sets m.minus_for
 		}
 
 		vec deriv;
-		const grid& g = m_grids[t];
-		e += g.evaluate(m.coords[i], m_slope, v, deriv);
+		const grid& g = m_grids[t]; //switch grid depending on atom type
+		e += g.evaluate(m.coords[i], m_slope, v, deriv); //evaluate receptor grid???
 		m.minus_forces[i] = deriv;
 	}
 	return e;
@@ -432,7 +432,7 @@ void cache::write(const std::string& out_prefix, const szv& atom_types, const st
 	} // map atom type
 } // cache::write
 
-void cache::populate(const model &m, const precalculate &p, const szv &atom_types_needed) {
+void cache::populate(const model &m, const precalculate &p, const szv &atom_types_needed) { // fill grid with affinity
 	szv needed;
 	bool got_C_H_already = false;
 	bool got_C_P_already = false;

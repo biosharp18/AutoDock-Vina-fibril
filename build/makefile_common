@@ -53,6 +53,9 @@ all: vina vina_split
 
 include dependencies
 
+vina_test: vina_test.o $(LIBOBJ)
+	$(CC) $(LDFLAGS) -o $@ $^ $(LIBS)
+
 vina: $(MAINOBJ) $(LIBOBJ)
 	$(CC) $(LDFLAGS) -o $@ $^ $(LIBS)
 

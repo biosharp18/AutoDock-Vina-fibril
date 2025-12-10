@@ -347,7 +347,7 @@ void Vina::compute_vina_maps(double center_x, double center_y, double center_z, 
 
 	// Grid dimensions
 	VINA_FOR_IN(i, gd) {
-		gd[i].n_voxels = sz(std::ceil(span[i] / granularity));
+		gd[i].n_voxels = sz(std::ceil(span[i] / granularity)); //grid over 3D space
 
 		// If odd n_voxels increment by 1
 		if (force_even_voxels && (gd[i].n_voxels % 2 == 1))
@@ -360,7 +360,7 @@ void Vina::compute_vina_maps(double center_x, double center_y, double center_z, 
 	}
 
 	// Initialize the scoring function
-	precalculate precalculated_sf(*m_scoring_function);
+	precalculate precalculated_sf(*m_scoring_function); //what is this doing??
 	// Store it now in Vina object because of non_cache
 	m_precalculated_sf = precalculated_sf;
 
@@ -371,7 +371,7 @@ void Vina::compute_vina_maps(double center_x, double center_y, double center_z, 
 
 	// Compute the Vina grids
 	cache grid(gd, slope);
-	grid.populate(m_model, precalculated_sf, atom_types);
+	grid.populate(m_model, precalculated_sf, atom_types); // what is this doing?
 
 	done(m_verbosity, 0);
 
@@ -744,7 +744,7 @@ std::vector<double> Vina::score(double intramolecular_energy) {
 	energies.push_back(inter_pairs);
 	energies.push_back(flex_grids);
 	energies.push_back(intra_pairs);
-	energies.push_back(lig_intra);
+	energies.push_back(lig_intra); //all pairs of atoms within ligand
 	energies.push_back(conf_independent);
 
 	if (m_sf_choice == SF_VINA  || m_sf_choice == SF_VINARDO) {
@@ -876,7 +876,7 @@ void Vina::global_search(const int exhaustiveness, const int n_poses, const doub
 	if (exhaustiveness < m_cpu) {
 		std::cerr << "WARNING: At low exhaustiveness, it may be impossible to utilize all CPUs.\n";
 	}
-
+	//m_model.show_pairs(); //show pairs
 	double e = 0;
 	double intramolecular_energy = 0;
 	const vec authentic_v(1000, 1000, 1000);
@@ -911,13 +911,14 @@ void Vina::global_search(const int exhaustiveness, const int n_poses, const doub
 
 	// Docking post-processing and rescoring
 	poses = remove_redundant(poses, min_rmsd);
-
+	std::cout << m_no_refine << m_receptor_initialized << "\n";
 	if (!poses.empty()) {
 		// For the Vina scoring function, we take the intramolecular energy from the best pose
 		// the order must not change because of non-decreasing g (see paper), but we'll re-sort in case g is non strictly increasing
 		if (m_sf_choice == SF_VINA || m_sf_choice == SF_VINARDO) {
 			// Refine poses if no_refine is false and got receptor
 			if (!m_no_refine & m_receptor_initialized) {
+				std::cout << "Refining poses\n";
 				change g(m_model.get_size());
 				quasi_newton quasi_newton_par;
 				//std::vector<double> energies_before_opt;
@@ -1008,6 +1009,14 @@ void Vina::global_search(const int exhaustiveness, const int n_poses, const doub
 				std::cout << "  " << std::setw(9) << std::setprecision(4) << poses[i].lb;
 				std::cout << "  " << std::setw(9) << std::setprecision(4) << poses[i].ub << "\n";
 			}
+			// std::cout << "e" << poses[i].e << "\n";
+			// std::cout << "lb" << poses[i].lb << "\n";
+			// std::cout << "ub" << poses[i].ub << "\n";
+			// std::cout << "intra"<< poses[i].intra << "\n";
+			// std::cout << "inter"<< poses[i].inter << "\n";
+			// std::cout << "conf_independent" << poses[i].conf_independent << "\n";
+			// std::cout << "unbound" << poses[i].unbound << "\n";
+			// std::cout << "total"<< poses[i].total << "\n";
 		}
 
 		// Clean up by putting back the best pose in model

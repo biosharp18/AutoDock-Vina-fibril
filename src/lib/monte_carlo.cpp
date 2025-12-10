@@ -56,6 +56,7 @@ void monte_carlo::operator()(model& m, output_container& out, const precalculate
 			break;
 		output_type candidate = tmp;
 		mutate_conf(candidate.c, m, mutation_amplitude, generator);
+		std::cout << "MC step" << "\n";
 		quasi_newton_par(m, p, ig, candidate, g, hunt_cap, evalcount);
 		if(step == 0 || metropolis_accept(tmp.e, candidate.e, temperature, generator)) {
 			tmp = candidate;

@@ -1,0 +1,2 @@
+./vina --receptor ../../../test_data/6HRE.pdbqt --ligand ../../../test_data/GTP1.pdbqt        --config ../../../test_data/6HRE.box.txt        --exhaustiveness=32 --out ../../../test_data/GTP1_6HRE.pdbqt --verbosity 2
+VINA_DUMP_PAIRS=pairs_dump.txt VINA_DUMP_PAIRS_AND_EXIT=1 ./vina_test

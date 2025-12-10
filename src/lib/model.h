@@ -65,8 +65,8 @@ struct pdbqt_initializer; // forward declaration - only declared in parse_pdbqt.
 struct precalculate_byatom; // forward declaration
 
 fl eval_interacting_pairs(const precalculate_byatom& p, fl v, const interacting_pairs& pairs, const vecv& coords, const bool with_max_cutoff=false);
-fl eval_interacting_pairs_deriv(const precalculate_byatom& p, fl v, const interacting_pairs& pairs, const vecv& coords, vecv& forces, const bool with_max_cutoff=false);
-
+fl eval_interacting_pairs_deriv(const model& , const precalculate_byatom& p, fl v, const interacting_pairs& pairs, const vecv& coords, vecv& forces, const bool with_max_cutoff=false);
+fl eval_stacked_pairs_deriv(const model& , const precalculate_byatom& p, fl v, const interacting_pairs& pairs, const vecv& coords, vecv& forces, const bool with_max_cutoff=false);
 struct model {
 public:
 	// Had to move it from private to public to make it work. 
@@ -81,6 +81,7 @@ public:
 	interacting_pairs get_other_pairs() const { return other_pairs; }
 	interacting_pairs get_inter_pairs() const { return inter_pairs; }
 	interacting_pairs get_glue_pairs() const { return glue_pairs; }
+	interacting_pairs get_stacked_pairs() const { return stacked_pairs; }
 
 	void append(const model& m);
 	atom_type::t atom_typing_used() const { return m_atom_typing_used; }
@@ -167,7 +168,7 @@ public:
 
 	const atom& get_atom(const atom_index& i) const { return (i.in_grid ? grid_atoms[i.i] : atoms[i.i]); }
 	      atom& get_atom(const atom_index& i)       { return (i.in_grid ? grid_atoms[i.i] : atoms[i.i]); }
-
+	szv bonded_to(sz a, sz n) const;
 private:
 	friend struct cache;
 	friend struct non_cache;
@@ -195,7 +196,6 @@ private:
 	bool bonded_to_HD(const atom& a) const;
 	bool bonded_to_heteroatom(const atom& a) const;
 	void bonded_to(sz a, sz n, szv& out) const;
-	szv bonded_to(sz a, sz n) const;
     bool is_closure_clash(sz i, sz j) const;
     bool is_unmatched_closure_dummy(sz i, sz j) const;
 	bool is_glue_pair(sz i, sz j) const;
@@ -217,6 +217,7 @@ private:
 	interacting_pairs other_pairs; // INTRAmolecular interactions: flex_i - flex_j and flex_i - flex_i
 	interacting_pairs inter_pairs; // INTERmolecular interactions: ligand - flex and ligand_i - ligand_j
 	interacting_pairs glue_pairs; // INTRAmolecular interactions: glue_i - glue_i
+	interacting_pairs stacked_pairs; // INTRAmolecular interactions: stacked_ligand_i - stacked_ligand_i
 
 	sz m_num_movable_atoms;
 	atom_type::t m_atom_typing_used;

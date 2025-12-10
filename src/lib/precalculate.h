@@ -141,15 +141,18 @@ public:
 
         VINA_FOR(t1, data.dim())
         {
+            //std::cout << "Precalculating type " << t1 << "/" << data.dim() - 1 << "\n";
             VINA_RANGE(t2, t1, data.dim())
             {
+                //std::cout << "  with " << t2 << "/" << data.dim() - 1 << "\n";
                 precalculate_element &p = data(t1, t2);
                 // init smooth[].first
-                VINA_FOR_IN(i, p.smooth)
+                //std::cout<< "radius range" << rs.front() << " to " << rs.back() << "\n";
+                VINA_FOR_IN(i, p.smooth) // range 0 to 20.0016
                 {
                     p.smooth[i].first = (std::min)(v, sf.eval(t1, t2, rs[i]));
                 }
-
+                //std::cout << " done init smooth[].first\n";
                 // init the rest
                 p.init_from_smooth_fst(rs);
             }
@@ -203,7 +206,7 @@ public:
         // std::cout << "-- DEBUG -- sf.cutoff^2 in precalculate = " << m_cutoff_sqr << "\n";
         sz n_atoms = model.num_atoms();
         atomv atoms = model.get_atoms();
-        triangular_matrix<precalculate_element> data(n_atoms, precalculate_element(m_n, m_factor));
+        triangular_matrix<precalculate_element> data(n_atoms, precalculate_element(m_n, m_factor)); // create triangle matrix for every pair
 
         VINA_CHECK(m_factor > epsilon_fl);
         VINA_CHECK(sz(m_max_cutoff_sqr * m_factor) + 1 < m_n); // cutoff_sqr * factor is the largest float we may end up converting into sz, then 1 can be added to the result
@@ -217,13 +220,13 @@ public:
             {
                 precalculate_element &p = data(i, j);
                 // init smooth[].first
-                VINA_FOR_IN(k, p.smooth)
+                VINA_FOR_IN(k, p.smooth) // precalculate for every distance
                 {
-                    p.smooth[k].first = (std::min)(v, sf.eval(atoms[i], atoms[j], rs[k]));
+                    p.smooth[k].first = (std::min)(v, sf.eval(atoms[i], atoms[j], rs[k])); // invoke potential functions at each distance
                 }
 
                 // init the rest
-                p.init_from_smooth_fst(rs);
+                p.init_from_smooth_fst(rs); // init derivative
             }
         }
         m_data = data;

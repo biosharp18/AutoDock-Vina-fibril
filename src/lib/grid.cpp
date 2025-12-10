@@ -39,13 +39,19 @@ void grid::init(const grid_dims& gd) {
 }
 
 fl grid::evaluate_aux(const vec& location, fl slope, fl v, vec* deriv) const { // sets *deriv if not NULL
-	vec s  = elementwise_product(location - m_init, m_factor); 
+	//location is the atom coordinate
+	//slope is some penalty param
+	//v is some energy cap
+	//deriv is pointer to store derivative
+	
+	//std::cout << "grid.evaluate_aux" << "\n";
+	vec s  = elementwise_product(location - m_init, m_factor); //dot product, to get fractional grid coords
 
 	vec miss(0, 0, 0);
 	boost::array<int, 3> region;
 	boost::array<sz, 3> a;
 
-	VINA_FOR(i, 3) {
+	VINA_FOR(i, 3) { //three dimension
 		if(s[i] < 0) {
 			miss[i] = -s[i];
 			region[i] = -1;
@@ -81,7 +87,7 @@ fl grid::evaluate_aux(const vec& location, fl slope, fl v, vec* deriv) const { /
 	const sz z1 = z0+1;
 
 
-	const fl f000 = m_data(x0, y0, z0);
+	const fl f000 = m_data(x0, y0, z0); //value at 8 corners of cube... for all receptors?
 	const fl f100 = m_data(x1, y0, z0);
 	const fl f010 = m_data(x0, y1, z0);
 	const fl f110 = m_data(x1, y1, z0);

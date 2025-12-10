@@ -21,6 +21,8 @@
 */
 
 #include <random>
+#include <fstream>
+#include <cstdlib>
 
 #include "model.h"
 #include "file.h"
@@ -193,6 +195,9 @@ public:
 };
 
 void model::append(const model& m) {
+	//First create model from ligand. then append it to receptor model.
+	//do we need to create additional pairs to other atoms?
+	std::cout << "AHAHAHA WE ARE APPENDING LIGANDS" << '\n';
 	VINA_CHECK(atom_typing_used() == m.atom_typing_used());
 
 	appender t(*this, m);
@@ -200,6 +205,7 @@ void model::append(const model& m) {
 	t.append(other_pairs, m.other_pairs);
 	t.append(inter_pairs, m.inter_pairs);
 	t.append(glue_pairs, m.glue_pairs);
+	t.append(stacked_pairs, m.stacked_pairs);
 
 	VINA_CHECK(minus_forces.size() == coords.size());
 	VINA_CHECK(m.minus_forces.size() == m.coords.size());
@@ -338,6 +344,18 @@ void model::assign_bonds(const distance_type_matrix& mobility) { // assign bonds
 		beads_instance.add(i, atom_coords(i_atom_index));
 	}
 	// assign bonds
+	const char* dump_env = std::getenv("VINA_DUMP_BONDS");
+		std::ofstream bond_dump;
+		if(dump_env) {
+			std::string dump_file(dump_env);
+			if(dump_file.empty())
+				dump_file = "bonded_pairs.txt";
+			bond_dump.open(dump_file.c_str(), std::ios::app);
+			if(bond_dump.is_open()) {
+					bond_dump << "atom1" << ' ' << "atom2" << ' ' << 'rotatable' << '\n';
+					// If requested, exit immediately after writing the dump (useful to interrupt execution right after save)
+				}
+		}
 	VINA_FOR(i, n) {
 		atom_index i_atom_index = sz_to_atom_index(i);
 		const vec& i_atom_coords = atom_coords(i_atom_index);
@@ -380,12 +398,24 @@ void model::assign_bonds(const distance_type_matrix& mobility) { // assign bonds
 			if(r2 < sqr(bond_length_allowance_factor * bond_length) && !atom_exists_between(mobility, i_atom_index, j_atom_index, relevant_atoms)) {
 				bool rotatable = (dt == DISTANCE_ROTOR);
 				fl length = std::sqrt(r2);
+				if (find_ligand(j) == find_ligand(i) && find_ligand(j) < ligands.size()){ //j or j_atom_index???
+					//std::cout << "j" << j << "j_atom_index" << j_atom_index << "\n";
+					//write to file
+					if(bond_dump.is_open()) {
+						bond_dump << i << ' ' << j << ' ' << rotatable <<'\n';
+					}
+
+					//std::cout << "Bonded atoms: " << i << " - " << j << " , distance = " << length << " , optimal = " << bond_length << " , rotatable = " << rotatable << "\n";
+				}
+				
 				i_atom.bonds.push_back(bond(j_atom_index, length, rotatable));
 				j_atom.bonds.push_back(bond(i_atom_index, length, rotatable));
 			}
 
 		}
+	
 	}
+	bond_dump.close();
 }
 
 bool model::bonded_to_HD(const atom& a) const {
@@ -535,14 +565,25 @@ void model::initialize_pairs(const distance_type_matrix& mobility) {
 	- flex_i   - flex_i   : YES (1-4 only) (other_pairs)
 	- flex_i   - flex_j   : YES (other_pairs)
 	- intra macrocycle closure interactions: NO (1-2, 1-3, 1-4)
+	- ligang_i - ligand_i(stacked) : YES
 	*/
 	VINA_FOR_IN(i, atoms) {
 		sz i_lig = find_ligand(i);
 		szv bonded_atoms = bonded_to(i, 3);   // up to 1-4
 
 		VINA_RANGE(j, i + 1, atoms.size()) {
+			//init all ligand pairs for stacked transformation
+			sz s1 = atoms[i].get(atom_typing_used());
+			sz s2 = atoms[j].get(atom_typing_used());
+			sz n  = num_atom_types(atom_typing_used());
+			if (s1 < n && s2 < n && has(bonded_to(i,1), j)) { // exclude, say, Hydrogens
+				std::cout << "stacked pair" << i << " " << j << '\n';
+				sz type_pair_index = triangular_matrix_index_permissive(n, s1, s2);
+				interacting_pair ip(type_pair_index, i, j);
+				stacked_pairs.push_back(ip);
+			}
 			if (mobility(i, j) == DISTANCE_VARIABLE && !has(bonded_atoms, j)) {
-				if (is_closure_clash(i, j) || is_unmatched_closure_dummy(i, j)) continue;
+				if (is_closure_clash(i, j) || is_unmatched_closure_dummy(i, j)) continue; //used for macrocycles, TODO: need to test more
 				
 				sz t1 = atoms[i].get(atom_typing_used());
 				sz t2 = atoms[j].get(atom_typing_used());
@@ -557,6 +598,7 @@ void model::initialize_pairs(const distance_type_matrix& mobility) {
 						glue_pairs.push_back(ip);
 					} else if (i_lig < ligands.size() && find_ligand(j) == i_lig) {
 						// Add INTRAmolecular ligand_i - ligand_i
+						//std::cout << "Internal ligand pair: " << i << " - " << j << "\n";
 						ligands[i_lig].pairs.push_back(ip);
 					} else if (!is_atom_in_ligand(i) && !is_atom_in_ligand(j)) {
 						// Add INTRAmolecular flex_i  - flex_i but also flex_i - flex_j
@@ -566,6 +608,7 @@ void model::initialize_pairs(const distance_type_matrix& mobility) {
 			}
 		}
 	}
+	std::cout << "STACKED PAIRS SIZE " << stacked_pairs.size() << '\n';
 }
 
 void model::initialize(const distance_type_matrix& mobility) {
@@ -786,7 +829,12 @@ fl eval_interacting_pairs(const precalculate_byatom& p, fl v, const interacting_
 	return e;
 }
 
-fl eval_interacting_pairs_deriv(const precalculate_byatom& p, fl v, const interacting_pairs& pairs, const vecv& coords, vecv& forces, const bool with_max_cutoff) { // adds to forces  // clean up
+fl eval_interacting_pairs_deriv(const model& m, const precalculate_byatom& p, fl v, const interacting_pairs& pairs, const vecv& coords, vecv& forces, const bool with_max_cutoff) { // adds to forces  // clean up
+	//keep in mind that the interacting pairs have been constructed
+	// as atoms more than 4 hops away. So direct bonds will not be included.
+	
+
+	std::cout << "model.eval_interacting_pairs_deriv" << "\n";
 	fl e = 0;
 	fl cutoff_sqr = p.cutoff_sqr();
 
@@ -812,6 +860,69 @@ fl eval_interacting_pairs_deriv(const precalculate_byatom& p, fl v, const intera
 	return e;
 }
 
+fl eval_stacked_pairs_deriv(const model& m, const precalculate_byatom& p, fl v, const interacting_pairs& pairs, const vecv& coords, vecv& forces, const bool with_max_cutoff) { // adds to forces  // clean up
+	//keep in mind that the interacting pairs have been constructed
+	// as atoms more than 4 hops away. So direct bonds will not be included.
+	std::cout << "model.eval_stacked_pairs_deriv" << "\n";
+	std::cout << "STACKED PAIRS SIZE " << pairs.size() << '\n';
+	fl e = 0;
+	fl cutoff_sqr = p.cutoff_sqr();
+
+	if (with_max_cutoff) {
+		cutoff_sqr = p.max_cutoff_sqr();
+	}
+
+	// Optional runtime dump of interacting pair coordinates for debugging.
+	// Set environment variable VINA_DUMP_PAIRS to a filename to enable.
+	const char* dump_env = std::getenv("VINA_DUMP_PAIRS");
+	std::ofstream ofs;
+	if(dump_env) {
+		std::string dump_file(dump_env);
+		if(dump_file.empty())
+			dump_file = "pairs_dump.txt";
+		ofs.open(dump_file.c_str(), std::ios::app);
+		if(ofs.is_open()) {
+				ofs << "atom1" << ' ' << "atom2" << ' '
+					<< "x1" << ' ' << "y1" << ' ' << "z1" << ' '
+					<< "x2" << ' ' << "y2" << ' ' << "z2" << ' '
+					<< "radius" << "bonded" << '\n';
+				// If requested, exit immediately after writing the dump (useful to interrupt execution right after save)
+			}
+	}
+
+	VINA_FOR_IN(i, pairs) { // 
+		const interacting_pair& ip = pairs[i];
+		vec r = coords[ip.b] - coords[ip.a]; // a -> b now we modify the distances... mwahahhahahaahh
+		fl r2 = sqr(r);
+		if(r2 < cutoff_sqr) {
+			pr tmp = p.eval_deriv(ip.a, ip.b, r2);
+			vec force; force = tmp.second * r;
+			curl(tmp.first, force, v);
+			e += tmp.first;
+			//if ip.b is bonded to ip.a, write in file
+
+			// If dumping enabled, append atom indices, coordinates and r2
+			if(ofs.is_open()) {
+				ofs << ip.a << ' ' << ip.b << ' '
+					<< coords[ip.a][0] << ' ' << coords[ip.a][1] << ' ' << coords[ip.a][2] << ' '
+					<< coords[ip.b][0] << ' ' << coords[ip.b][1] << ' ' << coords[ip.b][2] << ' '
+					<< r2 << has(bonded_atoms, ip.b) <<'\n';
+				// If requested, exit immediately after writing the dump (useful to interrupt execution right after save)
+			}
+
+			// FIXME inefficient, if using hard curl
+			forces[ip.a] -= force; // we could omit forces on inflex here
+			forces[ip.b] += force;
+		}
+	}
+	const char* dump_and_exit = std::getenv("VINA_DUMP_PAIRS_AND_EXIT");
+		if(dump_and_exit) {
+			ofs.close();
+			std::exit(EXIT_SUCCESS);
+		}
+	return e;
+}
+
 fl model::evalo(const precalculate_byatom& p, const vec& v) const { // clean up
 	fl e = eval_interacting_pairs(p, v[2], other_pairs, coords);
 	return e;
@@ -831,21 +942,25 @@ fl model::evali(const precalculate_byatom& p, const vec& v) const { // clean up
 
 fl model::eval_deriv(const precalculate_byatom& p, const igrid& ig, const vec& v, change& g) { // clean up
 	// INTER ligand - grid
+	std::cout << "model.eval_deriv" << "\n";
 	fl e = ig.eval_deriv(*this, v[1]); // sets minus_forces, except inflex
-
+	
+	//ligand_i - ligand_i (stacked)
+	//if (!stacked_pairs.empty())
+	e+= eval_stacked_pairs_deriv(*this, p, v[0], stacked_pairs, coords, minus_forces); // adds to minus_forces
 	// INTRA ligand_i - ligand_i
 	VINA_FOR_IN(i, ligands)
-		e += eval_interacting_pairs_deriv(p, v[0], ligands[i].pairs, coords, minus_forces); // adds to minus_forces
+		e += eval_interacting_pairs_deriv(*this, p, v[0], ligands[i].pairs, coords, minus_forces); // adds to minus_forces
 
 	// INTER ligand_i - ligand_j and ligand_i - flex_i
 	if (!inter_pairs.empty()) 
-		e += eval_interacting_pairs_deriv(p, v[2], inter_pairs, coords, minus_forces); // adds to minus_forces
+		e += eval_interacting_pairs_deriv(*this, p, v[2], inter_pairs, coords, minus_forces); // adds to minus_forces
 	// INTRA flex_i - flex_i and flex_i - flex_j
 	if (!other_pairs.empty())
-		e += eval_interacting_pairs_deriv(p, v[2], other_pairs, coords, minus_forces); // adds to minus_forces
+		e += eval_interacting_pairs_deriv(*this, p, v[2], other_pairs, coords, minus_forces); // adds to minus_forces
 	// glue_i - glue_i and glue_i - glue_j
 	if (!glue_pairs.empty())
-		e += eval_interacting_pairs_deriv(p, v[2], glue_pairs, coords, minus_forces, true); // adds to minus_forces
+		e += eval_interacting_pairs_deriv(*this, p, v[2], glue_pairs, coords, minus_forces, true); // adds to minus_forces
 
 	// calculate derivatives
 	ligands.derivative(coords, minus_forces, g.ligands);
